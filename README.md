@@ -24,11 +24,14 @@ detalle completo.
    telefonos.
 8. **Corre `15_fase2_saldo_real.sql`**: saldo real de la cuenta corriente, cuadrado con el banco
    (reemplaza el "saldo que pasa al mes siguiente"), y retiros de inversion hacia la cuenta corriente.
-9. Copia `.env.example` a `.env.local` y completa las credenciales de tu proyecto Supabase
+9. **Corre `16_fase3_duenos_por_inversion.sql`** (una vez): corrige los movimientos de inversion del
+   09-11 y la diferencia del Fondo banco, y pasa de bolsa comun a duenos por inversion conservando
+   los totales de cada uno. Bajo Lalo pasa a ser una meta.
+10. Copia `.env.example` a `.env.local` y completa las credenciales de tu proyecto Supabase
    (`NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`). No subas `.env.local` al repositorio.
-10. Instala dependencias: `npm install`
-11. Levanta el servidor de desarrollo: `npm run dev`
-12. Abre `http://localhost:3000`
+11. Instala dependencias: `npm install`
+12. Levanta el servidor de desarrollo: `npm run dev`
+13. Abre `http://localhost:3000`
 
 La base de datos (esquema, categorias y movimientos) ya existe en Supabase — este proyecto solo la
 lee y escribe. Los cambios de estructura (como `02_actualizacion_inversion.sql`) se entregan como
@@ -39,7 +42,9 @@ script para correr manualmente, nunca se ejecutan automaticamente desde la app.
 Las 6 pantallas principales estan implementadas: Registrar, Mes, Presupuesto, Historial, Analisis
 e Inversion, con navegacion inferior entre ellas.
 
-**Inversion** es un portafolio de activos (fondo del banco, terreno, prestamo, deposito...), todo como
+**Inversion** (desde el script 16) tiene duenos por inversion: cada activo tiene sus cuotas y sus
+ganancias son solo de sus duenos; "¿De quien es?" muestra donde esta la plata de cada uno. Antes era
+un portafolio de activos (fondo del banco, terreno, prestamo, deposito...), todo como
 una bolsa comun de Rocha y Lalo llevada con cuotas (como un fondo mutuo):
 - Aportes (Registrar → Transferencia → Aporte a inversion → elegir activo): compran cuotas segun
   los sueldos del mes.

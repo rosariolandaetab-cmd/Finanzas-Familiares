@@ -148,6 +148,7 @@ export type ParticipanteInversion = {
   nombre: string;
   saldo_inicial: number;
   activo: boolean;
+  tipo?: "PERSONA" | "META"; // META = plata apartada para algo (ej: Bajo Lalo) que sigue invertida
 };
 
 export type MovimientoInversion = {
@@ -223,7 +224,7 @@ export type VFondoSaldo = {
 };
 
 export type TipoActivoInversion = "FONDO" | "DEPOSITO" | "ACCIONES" | "TERRENO" | "PROPIEDAD" | "PRESTAMO" | "OTRO";
-export type TipoMovActivo = "SALDO_INICIAL" | "APORTE" | "RETIRO" | "TRASPASO" | "VALOR";
+export type TipoMovActivo = "SALDO_INICIAL" | "APORTE" | "RETIRO" | "TRASPASO" | "VALOR" | "REPARTO";
 
 export type ActivoInversion = {
   id: number;
@@ -262,6 +263,7 @@ export type CuotaInversion = {
   valor_cuota: number;
   monto: number;
   creado_en: string;
+  activo_id: number | null; // null = cuota de la bolsa comun (antes de duenos por inversion)
 };
 
 export type TipoCuentaPersonal = "DEBITO" | "CREDITO" | "EFECTIVO";
@@ -440,7 +442,7 @@ export type Database = {
       };
       inversion_cuotas: {
         Row: CuotaInversion;
-        Insert: Omit<CuotaInversion, "id" | "creado_en">;
+        Insert: Omit<CuotaInversion, "id" | "creado_en" | "activo_id"> & { activo_id?: number | null };
         Update: Partial<Omit<CuotaInversion, "id" | "creado_en">>;
         Relationships: [];
       };
