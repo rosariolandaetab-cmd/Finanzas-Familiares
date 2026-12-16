@@ -337,6 +337,33 @@ export type Auditoria = {
 };
 
 // vista v_saldo_cuentas: saldo real de la cuenta corriente (cuadrado con el banco)
+// 17_patrimonio.sql: departamentos, hipotecas, CAE y otros bienes o deudas
+export type PatrimonioItem = {
+  id: number;
+  tipo: "ACTIVO" | "DEUDA";
+  clase: "PROPIEDAD" | "HIPOTECA" | "CREDITO" | "VEHICULO" | "OTRO";
+  nombre: string;
+  detalle: string | null;
+  moneda: "UF" | "CLP";
+  valor: number;
+  valor_fecha: string;
+  persona_id: number | null; // null = de los dos (50/50)
+  propiedad_id: number | null; // hipoteca: de que depto es
+  cuotas_restantes: number | null;
+  opcional: boolean;
+  orden: number;
+  activo: boolean;
+  actualizado_en: string;
+};
+
+export type PatrimonioFoto = {
+  periodo: string;
+  uf: number;
+  total: number;
+  detalle: Record<string, number>;
+  actualizado_en: string;
+};
+
 export type VSaldoCuenta = {
   id: number;
   nombre: string;
@@ -444,6 +471,18 @@ export type Database = {
         Row: CuotaInversion;
         Insert: Omit<CuotaInversion, "id" | "creado_en" | "activo_id"> & { activo_id?: number | null };
         Update: Partial<Omit<CuotaInversion, "id" | "creado_en">>;
+        Relationships: [];
+      };
+      patrimonio_items: {
+        Row: PatrimonioItem;
+        Insert: Partial<PatrimonioItem>;
+        Update: Partial<PatrimonioItem>;
+        Relationships: [];
+      };
+      patrimonio_fotos: {
+        Row: PatrimonioFoto;
+        Insert: Partial<PatrimonioFoto>;
+        Update: Partial<PatrimonioFoto>;
         Relationships: [];
       };
       personal_cuentas: {
