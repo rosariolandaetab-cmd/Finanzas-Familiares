@@ -45,6 +45,24 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return <Login />;
   }
 
+  // entro alguien cuyo correo no esta asociado a Rocha ni a Lalo
+  if (!persona) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center p-6 text-center">
+        <div className="max-w-sm space-y-3">
+          <p className="text-lg font-medium">Correo no habilitado</p>
+          <p className="text-sm text-taupe">
+            {session.user.email} no tiene acceso a esta app. Si deberia tenerlo, hay que asociarlo a una persona en la
+            base de datos.
+          </p>
+          <button type="button" onClick={() => supabase.auth.signOut()} className="text-sm text-taupe underline">
+            Salir
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <AuthProvider value={{ session, persona }}>
       <div className="pb-20 pt-2">{children}</div>
