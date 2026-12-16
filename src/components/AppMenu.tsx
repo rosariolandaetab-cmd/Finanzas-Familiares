@@ -13,6 +13,7 @@ const ITEMS = [
   { href: "/historial", etiqueta: "Historial" },
   { href: "/analisis", etiqueta: "Analisis" },
   { href: "/inversion", etiqueta: "Inversion" },
+  { href: "/patrimonio", etiqueta: "Patrimonio" },
   { href: "/importar", etiqueta: "Importar" },
 ];
 
