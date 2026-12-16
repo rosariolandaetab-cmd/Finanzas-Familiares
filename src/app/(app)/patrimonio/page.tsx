@@ -18,7 +18,7 @@ type Dueno = number | typeof COMUN; // persona_id o "de los dos"
 type Linea = {
   clave: string;
   nombre: string;
-  rubro: "DEPTOS" | "INVERSION" | "AHORRO" | "DEUDA";
+  rubro: "DEPTOS" | "TERRENOS" | "INVERSION" | "AHORRO" | "DEUDA";
   dueno: Dueno;
   pesos: number;
   opcional?: boolean;
@@ -78,14 +78,33 @@ export default function PatrimonioPage() {
     const lineas: Linea[] = [];
     const personaDe = (nombre: string): Dueno =>
       listaPersonas.find((p) => p.nombre.toLowerCase() === nombre.trim().toLowerCase())?.id ?? COMUN;
-    for (const p of portafolio?.participantes ?? []) {
-      if (!p.activo || Math.round(p.valor) === 0) continue;
+    // los terrenos (y propiedades) del portafolio van aparte, como bienes
+    // raices; el resto queda como "Inversiones de ..."
+    const participantes = portafolio?.participantes ?? [];
+    const duenoDe = (participanteId: number): Dueno => {
+      const p = participantes.find((x) => x.id === participanteId);
+      return !p || p.tipo === "META" ? COMUN : personaDe(p.nombre);
+    };
+    const raices = new Set(
+      (portafolio?.porActivo ? portafolio.activos : [])
+        .filter((a) => a.activo && (a.tipo === "TERRENO" || a.tipo === "PROPIEDAD") && Math.round(a.valor) !== 0)
+        .map((a) => a.id)
+    );
+    for (const a of portafolio?.activos ?? []) {
+      if (!raices.has(a.id)) continue;
+      for (const d of a.duenos) {
+        lineas.push({ clave: `ter-${a.id}-${d.participanteId}`, nombre: a.nombre, rubro: "TERRENOS", dueno: duenoDe(d.participanteId), pesos: d.valor });
+      }
+    }
+    for (const p of participantes) {
+      const valor = Math.round(p.valor - p.partes.filter((x) => raices.has(x.activoId)).reduce((t, x) => t + x.valor, 0));
+      if (!p.activo || valor === 0) continue;
       lineas.push({
         clave: `inv-${p.id}`,
         nombre: p.tipo === "META" ? `Inversiones: ${p.nombre}` : `Inversiones de ${p.nombre}`,
         rubro: "INVERSION",
-        dueno: p.tipo === "META" ? COMUN : personaDe(p.nombre),
-        pesos: Math.round(p.valor),
+        dueno: duenoDe(p.id),
+        pesos: valor,
       });
     }
     const totalFondos = (fondos ?? []).reduce((a, f) => a + Number(f.saldo_actual), 0);
@@ -192,8 +211,16 @@ export default function PatrimonioPage() {
   const propiedades = items.filter((i) => i.clase === "PROPIEDAD" && (filtro === null || (i.persona_id ?? COMUN) === filtro));
   const hipotecaDe = (p: PatrimonioItem) => items.filter((i) => i.clase === "HIPOTECA" && i.propiedad_id === p.id);
   const sueltas = visibles.filter(
-    (l) => l.rubro !== "DEPTOS" || (l.item?.clase === "HIPOTECA" && !items.some((p) => p.id === l.item?.propiedad_id))
+    (l) =>
+      l.rubro !== "TERRENOS" &&
+      (l.rubro !== "DEPTOS" || (l.item?.clase === "HIPOTECA" && !items.some((p) => p.id === l.item?.propiedad_id)))
   );
+  // terrenos agrupados: uno por terreno, con lo de cada dueño
+  const terrenos = new Map<string, Linea[]>();
+  for (const l of visibles.filter((x) => x.rubro === "TERRENOS")) {
+    const id = l.clave.split("-")[1];
+    terrenos.set(id, [...(terrenos.get(id) ?? []), l]);
+  }
   const activosSueltos = sueltas.filter((l) => l.pesos > 0);
   const deudasSueltas = sueltas.filter((l) => l.pesos <= 0);
 
@@ -297,6 +324,32 @@ export default function PatrimonioPage() {
               </div>
             );
           })}
+        </section>
+      )}
+
+      {terrenos.size > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold text-taupe">Terrenos</h2>
+          <div className="divide-y divide-sand/60 rounded-2xl bg-white ring-1 ring-sand">
+            {[...terrenos.entries()].map(([id, partes]) => {
+              const total = partes.reduce((a, l) => a + l.pesos, 0);
+              return (
+                <div key={id} className="flex items-start justify-between p-3">
+                  <span>
+                    <span className="block text-sm text-ink">{partes[0].nombre}</span>
+                    <span className="text-xs text-taupe">
+                      {partes
+                        .sort((a, b) => b.pesos - a.pesos)
+                        .map((l) => `${nombreDueno(l.dueno)} ${millones(l.pesos)}`)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                  <span className="text-sm font-semibold text-ink">{millones(total)}</span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-taupe/70">Su valor y dueños se manejan en Inversión.</p>
         </section>
       )}
 
