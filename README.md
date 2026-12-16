@@ -22,11 +22,13 @@ detalle completo.
 7. **Corre `14_fase1_operaciones_completas.sql`**: las operaciones de varios pasos se guardan completas
    o nada (funciones de la base de datos), pagar tarjeta, registro de cambios y sincronizacion entre
    telefonos.
-8. Copia `.env.example` a `.env.local` y completa las credenciales de tu proyecto Supabase
+8. **Corre `15_fase2_saldo_real.sql`**: saldo real de la cuenta corriente, cuadrado con el banco
+   (reemplaza el "saldo que pasa al mes siguiente"), y retiros de inversion hacia la cuenta corriente.
+9. Copia `.env.example` a `.env.local` y completa las credenciales de tu proyecto Supabase
    (`NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`). No subas `.env.local` al repositorio.
-9. Instala dependencias: `npm install`
-10. Levanta el servidor de desarrollo: `npm run dev`
-11. Abre `http://localhost:3000`
+10. Instala dependencias: `npm install`
+11. Levanta el servidor de desarrollo: `npm run dev`
+12. Abre `http://localhost:3000`
 
 La base de datos (esquema, categorias y movimientos) ya existe en Supabase — este proyecto solo la
 lee y escribe. Los cambios de estructura (como `02_actualizacion_inversion.sql`) se entregan como

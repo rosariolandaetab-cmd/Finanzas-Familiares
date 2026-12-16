@@ -26,6 +26,8 @@ export type Cuenta = {
   dia_vencimiento: number | null;
   cuenta_pago_id: number | null;
   activa: boolean;
+  saldo_inicial: number;
+  saldo_fecha: string | null; // dia en que el banco decia saldo_inicial
 };
 
 export type Persona = {
@@ -332,6 +334,30 @@ export type Auditoria = {
   despues: Record<string, unknown> | null;
 };
 
+// vista v_saldo_cuentas: saldo real de la cuenta corriente (cuadrado con el banco)
+export type VSaldoCuenta = {
+  id: number;
+  nombre: string;
+  tipo: TipoCuenta;
+  saldo_inicial: number;
+  saldo_fecha: string | null;
+  saldo_actual: number | null; // null si nunca se cuadro
+};
+
+// vista v_caja_movimientos: cuanto mueve cada movimiento pagado en su cuenta (+ entra, - sale)
+export type VCajaMovimiento = {
+  id: string;
+  cuenta_id: number;
+  fecha_caja: string;
+  periodo_caja: string;
+  codigo: string;
+  categoria: string;
+  grupo: string;
+  tipo_flujo: TipoFlujo;
+  comentario: string | null;
+  monto_caja: number;
+};
+
 export type Configuracion = {
   clave: string;
   valor: string;
@@ -470,6 +496,14 @@ export type Database = {
         Row: VInversionSaldo;
         Relationships: [];
       };
+      v_saldo_cuentas: {
+        Row: VSaldoCuenta;
+        Relationships: [];
+      };
+      v_caja_movimientos: {
+        Row: VCajaMovimiento;
+        Relationships: [];
+      };
       v_fondos_saldos: {
         Row: VFondoSaldo;
         Relationships: [];
@@ -488,6 +522,7 @@ export type Database = {
           p_comentario: string | null;
           p_participantes: number[];
           p_fondo_destino: number | null;
+          p_a_cuenta: boolean;
         };
         Returns: undefined;
       };
@@ -521,6 +556,10 @@ export type Database = {
       pagar_tarjeta: {
         Args: { p_tarjeta: number; p_fecha: string; p_monto: number; p_compras: string[]; p_ajuste: boolean };
         Returns: { pago: string; compras: number; suma: number; diferencia: number };
+      };
+      cuadrar_cuenta: {
+        Args: { p_cuenta: number; p_saldo_real: number; p_fecha: string; p_tipo: "INICIAL" | "GASTO" | "AJUSTE" };
+        Returns: number;
       };
       ping: { Args: Record<string, never>; Returns: number };
     };
