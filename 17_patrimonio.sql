@@ -13,9 +13,9 @@
 -- pantalla los toma de lo que ya registra la app.
 --
 -- Carga inicial (datos del proyecto Departamentos, diciembre 2026):
---   Depto 630 + est. 129  - Lalo  - 3.600 UF / Hipoteca MetLife 2.769 UF, 323 cuotas
---   Depto 543 + est. 85   - Lalo  - 3.600 UF / Hipoteca BCI     2.793 UF, 327 cuotas
---   Depto 535 + est. 149  - Rocha - 3.600 UF / Hipoteca MetLife 2.753 UF, 322 cuotas
+--   Depto 630 + est. 129  - Lalo  - 2.800 UF / Hipoteca MetLife 2.769 UF, 323 cuotas
+--   Depto 543 + est. 85   - Lalo  - 2.800 UF / Hipoteca BCI     2.793 UF, 327 cuotas
+--   Depto 535 + est. 149  - Rocha - 2.800 UF / Hipoteca MetLife 2.753 UF, 322 cuotas
 --   CAE                   - Lalo  - saldo por confirmar (queda en 0 hasta que se ingrese)
 -- Correrlo de nuevo no duplica nada.
 -- ============================================================
@@ -106,13 +106,13 @@ begin
   end if;
 
   insert into patrimonio_items (tipo, clase, nombre, detalle, moneda, valor, persona_id, orden)
-  values ('ACTIVO', 'PROPIEDAD', 'Depto 630', 'Edificio Vivaceta, Conchali. 3D/1B, terraza, est. 129. Rango 3.600-3.800 UF', 'UF', 3600, v_lalo, 1)
+  values ('ACTIVO', 'PROPIEDAD', 'Depto 630', 'Edificio Vivaceta, Conchali. 3D/1B, terraza, est. 129. Compra 3.600 UF con bono pie; valor real aprox. 2.800 UF', 'UF', 2800, v_lalo, 1)
   returning id into v_630;
   insert into patrimonio_items (tipo, clase, nombre, detalle, moneda, valor, persona_id, orden)
-  values ('ACTIVO', 'PROPIEDAD', 'Depto 543', 'Edificio Vivaceta, Conchali. 3D/1B, terraza, est. 85. Rango 3.600-3.800 UF', 'UF', 3600, v_lalo, 2)
+  values ('ACTIVO', 'PROPIEDAD', 'Depto 543', 'Edificio Vivaceta, Conchali. 3D/1B, terraza, est. 85. Compra 3.600 UF con bono pie; valor real aprox. 2.800 UF', 'UF', 2800, v_lalo, 2)
   returning id into v_543;
   insert into patrimonio_items (tipo, clase, nombre, detalle, moneda, valor, persona_id, orden)
-  values ('ACTIVO', 'PROPIEDAD', 'Depto 535', 'Edificio Vivaceta, Conchali. 3D/1B, terraza, est. 149. Rango 3.600-3.800 UF', 'UF', 3600, v_rocha, 3)
+  values ('ACTIVO', 'PROPIEDAD', 'Depto 535', 'Edificio Vivaceta, Conchali. 3D/1B, terraza, est. 149. Compra 3.600 UF con bono pie; valor real aprox. 2.800 UF', 'UF', 2800, v_rocha, 3)
   returning id into v_535;
 
   insert into patrimonio_items (tipo, clase, nombre, detalle, moneda, valor, persona_id, propiedad_id, cuotas_restantes, orden) values
