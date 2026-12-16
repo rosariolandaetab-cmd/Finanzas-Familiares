@@ -13,6 +13,7 @@ const ITEMS = [
   { href: "/historial", etiqueta: "Historial" },
   { href: "/analisis", etiqueta: "Analisis" },
   { href: "/inversion", etiqueta: "Inversion" },
+  { href: "/importar", etiqueta: "Importar" },
 ];
 
 const ITEMS_PERSONALES = [
@@ -43,21 +44,7 @@ export function AppMenu({ nombreUsuario }: { nombreUsuario: string }) {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setAbierto(true)}
-        aria-label="Abrir menu"
-        className="fixed bottom-5 right-5 z-30 flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-full bg-ink text-white shadow-lg"
-      >
-        <span className="flex gap-0.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-white" />
-          <span className="h-1.5 w-1.5 rounded-full bg-white" />
-        </span>
-        <span className="flex gap-0.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-white" />
-          <span className="h-1.5 w-1.5 rounded-full bg-white" />
-        </span>
-      </button>
+      <BarraInferior pathname={pathname} enPersonal={enPersonal} onMas={() => setAbierto(true)} />
 
       {abierto && (
         <div className="fixed inset-0 z-40 flex flex-col bg-ink p-6">
@@ -204,5 +191,71 @@ function CrearContrasena() {
         </button>
       </div>
     </div>
+  );
+}
+
+// Barra fija abajo: lo de todos los dias a un toque. En la seccion personal
+// las pestanas llevan a las pantallas personales.
+function BarraInferior({ pathname, enPersonal, onMas }: { pathname: string; enPersonal: boolean; onMas: () => void }) {
+  const base = enPersonal ? "/personal" : "";
+  const pestanas = [
+    { href: base || "/", etiqueta: "Registrar", icono: <IconoMas /> },
+    { href: `${base}/mes`, etiqueta: "Mes", icono: <IconoMes /> },
+    { href: `${base}/historial`, etiqueta: "Historial", icono: <IconoLista /> },
+  ];
+  const algunaActiva = pestanas.some((p) => esActivo(p.href, pathname));
+  const clase = (activa: boolean) =>
+    `flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium ${activa ? "text-clay" : "text-taupe"}`;
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-sand bg-cream/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <div className="mx-auto flex max-w-md">
+        {pestanas.map((p) => (
+          <Link key={p.href} href={p.href} className={clase(esActivo(p.href, pathname))}>
+            {p.icono}
+            {p.etiqueta}
+          </Link>
+        ))}
+        <button type="button" onClick={onMas} aria-label="Abrir menu" className={clase(!algunaActiva)}>
+          <IconoPuntos />
+          Mas
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+const trazo = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+
+function IconoMas() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" {...trazo}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v8M8 12h8" />
+    </svg>
+  );
+}
+function IconoMes() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" {...trazo}>
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M4 10h16M9 3v4M15 3v4" />
+    </svg>
+  );
+}
+function IconoLista() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" {...trazo}>
+      <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+    </svg>
+  );
+}
+function IconoPuntos() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" {...trazo}>
+      <rect x="4" y="4" width="6" height="6" rx="1.5" />
+      <rect x="14" y="4" width="6" height="6" rx="1.5" />
+      <rect x="4" y="14" width="6" height="6" rx="1.5" />
+      <rect x="14" y="14" width="6" height="6" rx="1.5" />
+    </svg>
   );
 }

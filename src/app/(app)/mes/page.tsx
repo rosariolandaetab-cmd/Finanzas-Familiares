@@ -195,7 +195,7 @@ export default function MesPage() {
         />
       )}
       {avisoPago && (
-        <p className="fixed inset-x-0 bottom-20 z-40 mx-auto w-fit max-w-[90%] rounded-full bg-ink px-4 py-2 text-center text-sm text-white shadow-lg">
+        <p className="fixed inset-x-0 bottom-24 z-40 mx-auto w-fit max-w-[90%] rounded-full bg-ink px-4 py-2 text-center text-sm text-white shadow-lg">
           {avisoPago}
         </p>
       )}

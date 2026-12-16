@@ -741,7 +741,7 @@ export function InversionTab() {
       )}
 
       {mensaje && (
-        <p className="fixed inset-x-0 bottom-20 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm text-white shadow-lg">
+        <p className="fixed inset-x-0 bottom-24 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm text-white shadow-lg">
           {mensaje}
         </p>
       )}
