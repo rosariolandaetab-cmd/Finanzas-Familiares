@@ -17,11 +17,16 @@ detalle completo.
    cuentas personales de Rocha, visibles solo para ella.
 5. **Corre `10_correccion_terreno_y_bajo_lalo.sql`**: pasa el retiro de 30M al terreno de Puerto
    Varas y devuelve "Bajo Lalo" a la inversion.
-6. Copia `.env.example` a `.env.local` y completa las credenciales de tu proyecto Supabase
+6. **Corre `13_seguridad_y_presupuesto.sql`** (paso 1 revisar, paso 2 aplicar): solo Rocha y Lalo
+   acceden a los datos, y vuelve la opcion de presupuesto "= gasto real".
+7. **Corre `14_fase1_operaciones_completas.sql`**: las operaciones de varios pasos se guardan completas
+   o nada (funciones de la base de datos), pagar tarjeta, registro de cambios y sincronizacion entre
+   telefonos.
+8. Copia `.env.example` a `.env.local` y completa las credenciales de tu proyecto Supabase
    (`NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`). No subas `.env.local` al repositorio.
-7. Instala dependencias: `npm install`
-8. Levanta el servidor de desarrollo: `npm run dev`
-9. Abre `http://localhost:3000`
+9. Instala dependencias: `npm install`
+10. Levanta el servidor de desarrollo: `npm run dev`
+11. Abre `http://localhost:3000`
 
 La base de datos (esquema, categorias y movimientos) ya existe en Supabase — este proyecto solo la
 lee y escribe. Los cambios de estructura (como `02_actualizacion_inversion.sql`) se entregan como

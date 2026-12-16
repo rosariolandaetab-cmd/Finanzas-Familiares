@@ -7,6 +7,7 @@ import { formatoPesos, hoyISO, periodoActual, sumarMesesAPeriodo } from "@/lib/f
 import { cargarCatalogoPersonal, etiquetaCuentaPersonal, proximoVencimiento } from "@/lib/personal";
 import { SelectorPeriodo } from "@/components/SelectorPeriodo";
 import type { CategoriaPersonal, CuentaPersonal, MovimientoPersonal } from "@/types/database";
+import { useCambios } from "@/lib/useCambios";
 
 export default function MesPersonalPage() {
   const [periodo, setPeriodo] = useState(periodoActual());
@@ -18,8 +19,8 @@ export default function MesPersonalPage() {
   const [categoriaAbierta, setCategoriaAbierta] = useState<number | null>(null);
   const [editandoTarjeta, setEditandoTarjeta] = useState<number | null>(null);
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCargando(true);
     const [catalogo, { data: mes }, { data: pend }] = await Promise.all([
       cargarCatalogoPersonal(),
       supabase
@@ -41,6 +42,9 @@ export default function MesPersonalPage() {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  // lo que cambia el otro telefono aparece solo
+  useCambios(["personal_movimientos"], () => cargar(true));
 
   const tipoCategoria = useMemo(() => new Map(categorias.map((c) => [c.id, c.tipo])), [categorias]);
   const ingresos = movsMes.filter((m) => tipoCategoria.get(m.categoria_id) === "INGRESO");

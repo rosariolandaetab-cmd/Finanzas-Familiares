@@ -7,6 +7,7 @@ import { formatoPesos, periodoActual, sumarMesesAPeriodo } from "@/lib/formato";
 import { cargarCatalogoPersonal, etiquetaCuentaPersonal } from "@/lib/personal";
 import { SelectorPeriodo } from "@/components/SelectorPeriodo";
 import type { CategoriaPersonal, CuentaPersonal, EstadoMov, MovimientoPersonal } from "@/types/database";
+import { useCambios } from "@/lib/useCambios";
 
 export default function HistorialPersonalPage() {
   return (
@@ -39,8 +40,8 @@ function HistorialPersonal() {
     });
   }, []);
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCargando(true);
     let query = supabase.from("personal_movimientos").select("*").order("fecha", { ascending: false });
     if (!todosLosMeses) query = query.gte("fecha", `${periodo}-01`).lt("fecha", `${sumarMesesAPeriodo(periodo, 1)}-01`);
     if (estado !== "") query = query.eq("estado", estado);
@@ -53,6 +54,9 @@ function HistorialPersonal() {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  // lo que cambia el otro telefono aparece solo
+  useCambios(["personal_movimientos"], () => cargar(true));
 
   const categoria = (id: number) => categorias.find((c) => c.id === id);
   const hayFiltros = estado !== "" || cuentaFiltro !== "";

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase/client";
 import { formatoPesos, hoyISO } from "@/lib/formato";
 import {
@@ -17,9 +16,10 @@ import {
   type Portafolio,
   type ResumenActivo,
 } from "@/lib/inversion";
-import { aportarFondoDesdeInversion, obtenerSaldosFondos } from "@/lib/fondos";
+import { obtenerSaldosFondos } from "@/lib/fondos";
 import { EvolucionParticipantesChart, type PuntoParticipantes } from "@/components/EvolucionParticipantesChart";
 import type { MovActivoInversion, MovimientoInversion, TipoActivoInversion, TipoMovActivo } from "@/types/database";
+import { useCambios } from "@/lib/useCambios";
 
 type Accion = "VALOR" | "TRASPASO" | "RETIRO" | "NUEVO" | "SALDO" | null;
 
@@ -48,7 +48,6 @@ function fechaCorta(fecha: string) {
 }
 
 export function InversionTab() {
-  const { persona } = useAuth();
   const [portafolio, setPortafolio] = useState<Portafolio | null>(null);
   const [historialAnterior, setHistorialAnterior] = useState<MovimientoInversion[]>([]);
   const [nombresParticipantes, setNombresParticipantes] = useState<Map<number, string>>(new Map());
@@ -75,8 +74,8 @@ export function InversionTab() {
   const [operacionAbierta, setOperacionAbierta] = useState<string | null>(null);
   const [verAnterior, setVerAnterior] = useState(false);
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCargando(true);
     const [p, { data: anterior }, { data: todos }, listaFondos] = await Promise.all([
       obtenerPortafolio(),
       supabase.from("inversion_movimientos").select("*").order("fecha", { ascending: false }).limit(300),
@@ -99,6 +98,9 @@ export function InversionTab() {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  // lo que cambia el otro telefono aparece solo
+  useCambios(["inversion_activo_movs", "inversion_cuotas", "fondos_movimientos"], () => cargar(true));
 
   const activosVigentes = useMemo(() => (portafolio?.activos ?? []).filter((a) => a.activo), [portafolio]);
   const nombreActivo = useCallback(
@@ -188,7 +190,6 @@ export function InversionTab() {
   async function confirmar() {
     const montoNumero = Number(monto || "0");
     const nota = comentario.trim() || null;
-    const creadoPor = persona?.id ?? null;
     setGuardando(true);
     let error: string | null = null;
     let exito = "";
@@ -197,18 +198,17 @@ export function InversionTab() {
       ({ error } = await crearActivo(nombreNuevo.trim(), tipoNuevo, nota));
       exito = "Inversion creada ✓";
     } else if (accion === "VALOR" && activoId) {
-      const r = await actualizarValorActivo({ activoId, valorNuevo: montoNumero, fecha, comentario: nota, creadoPor });
+      const r = await actualizarValorActivo({ activoId, valorNuevo: montoNumero, fecha, comentario: nota });
       error = r.error;
       exito = `${r.diferencia >= 0 ? "Ganancia" : "Perdida"} de ${formatoPesos(Math.abs(r.diferencia))} registrada ✓`;
     } else if (accion === "TRASPASO" && activoId && destinoId) {
-      ({ error } = await registrarTraspaso({ origenId: activoId, destinoId, monto: montoNumero, fecha, comentario: nota, creadoPor }));
+      ({ error } = await registrarTraspaso({ origenId: activoId, destinoId, monto: montoNumero, fecha, comentario: nota }));
       exito = "Traspaso registrado ✓";
     } else if (accion === "SALDO" && activoId) {
       ({ error } = await agregarSaldoExistente({
         activoId,
         fecha,
         comentario: nota,
-        creadoPor,
         asignaciones: Object.entries(asignaciones).map(([id, m]) => ({ participanteId: Number(id), monto: Number(m || "0") })),
       }));
       exito = "Saldo agregado ✓";
@@ -218,19 +218,10 @@ export function InversionTab() {
         monto: montoNumero,
         fecha,
         comentario: nota,
-        creadoPor,
         participantesIds: retiranIds,
+        fondoDestinoId,
       }));
       const fondo = fondos.find((f) => f.id === fondoDestinoId);
-      if (!error && fondo) {
-        await aportarFondoDesdeInversion({
-          fondoId: fondo.id,
-          monto: montoNumero,
-          fecha,
-          comentario: [`Desde la inversion (${nombreActivo(activoId)})`, nota].filter(Boolean).join(" · "),
-          creadoPor,
-        });
-      }
       exito = fondo ? `Retiro pasado a ${fondo.nombre} ✓` : "Retiro registrado ✓";
     }
 

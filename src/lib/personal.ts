@@ -35,29 +35,26 @@ export function proximoVencimiento(diaVencimiento: number | null): string | null
 }
 
 // Pasa un movimiento que se anoto por error en la cuenta familiar a las
-// cuentas personales de quien esta conectado: lo crea en personal_movimientos
-// y recien entonces lo borra de la cuenta familiar.
+// cuentas personales de quien esta conectado (en un solo paso: se crea en las
+// personales y se borra de la familiar, o no pasa nada).
 export async function moverMovimientoAPersonal({
-  movimiento,
+  movimientoId,
   categoriaId,
   cuentaId,
+  estado,
 }: {
-  movimiento: { id: string; fecha_compra: string; fecha_caja: string | null; monto: number; estado: EstadoMov; comentario: string | null };
+  movimientoId: string;
   categoriaId: number;
   cuentaId: number | null;
+  estado: EstadoMov;
 }): Promise<{ error: string | null }> {
-  const { error } = await supabase.from("personal_movimientos").insert({
-    fecha: movimiento.fecha_compra,
-    categoria_id: categoriaId,
-    cuenta_id: cuentaId,
-    monto: movimiento.monto,
-    estado: movimiento.estado,
-    fecha_pago: movimiento.estado === "PAGADO" ? movimiento.fecha_caja ?? movimiento.fecha_compra : null,
-    comentario: movimiento.comentario,
+  const { error } = await supabase.rpc("mover_a_personal", {
+    p_mov: movimientoId,
+    p_categoria: categoriaId,
+    p_cuenta: cuentaId,
+    p_estado: estado,
   });
-  if (error) return { error: "No se pudo crear en tus cuentas. No se borro nada de la cuenta familiar." };
-  await supabase.from("movimientos").delete().eq("id", movimiento.id);
-  return { error: null };
+  return { error: error ? error.message : null };
 }
 
 const CLAVE_REGISTRAR_PREFERIDO = "registrar_preferido";

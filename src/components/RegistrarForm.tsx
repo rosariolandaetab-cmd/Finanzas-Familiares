@@ -4,9 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { encolarMovimiento, sincronizarPendientes } from "@/lib/offlineQueue";
 import { hoyISO } from "@/lib/formato";
-import { registrarAporteInversion } from "@/lib/inversion";
-import { fondoDeCategoria, registrarAporteFondo } from "@/lib/fondos";
-import type { Categoria, Cuenta, MovimientoInsert, Persona, TipoFlujo } from "@/types/database";
+import type { Categoria, Cuenta, Persona, RegistroMovimiento, TipoFlujo } from "@/types/database";
 
 type MedioPago = "DEBITO" | "CREDITO";
 
@@ -170,7 +168,11 @@ export function RegistrarForm({ persona }: { persona: Persona | null }) {
 
     const esCredito = requiereMedioPago && medioPago === "CREDITO";
     const estado = esCredito ? estadoCredito : "PAGADO";
-    const mov: MovimientoInsert = {
+    const categoriaElegida = categorias.find((c) => c.id === categoriaId);
+    // todo en un paso (registrar_movimiento): el movimiento y, si corresponde,
+    // el aporte a la inversion o al fondo
+    const mov: RegistroMovimiento = {
+      id: crypto.randomUUID(),
       fecha_compra: fecha,
       fecha_caja: estado === "PAGADO" ? fecha : null,
       categoria_id: categoriaId,
@@ -180,9 +182,11 @@ export function RegistrarForm({ persona }: { persona: Persona | null }) {
       comentario: comentario.trim() || null,
       origen: "MANUAL",
       creado_por: persona?.id ?? null,
+      activo_id: categoriaElegida?.codigo === CODIGO_APORTE_INVERSION ? activoId : null,
+      participante_id: categoriaElegida?.codigo === CODIGO_APORTE_INVERSION ? aporteParaId : null,
     };
 
-    const { data: insertado, error } = await supabase.from("movimientos").insert(mov).select("id").single();
+    const { error } = await supabase.rpc("registrar_movimiento", { p: mov });
 
     if (error && !error.code) {
       // sin "code" = fallo de red (sin señal), no un error del servidor: se guarda para reintentar
@@ -196,36 +200,10 @@ export function RegistrarForm({ persona }: { persona: Persona | null }) {
     }
 
     if (error) {
-      setMensaje("No se pudo guardar. Intenta de nuevo.");
+      setMensaje(`No se pudo guardar: ${error.message}`);
       setGuardando(false);
       setTimeout(() => setMensaje(null), 2500);
       return;
-    }
-
-    const categoriaElegida = categorias.find((c) => c.id === categoriaId);
-    if (categoriaElegida?.codigo === CODIGO_APORTE_INVERSION && insertado && activoId) {
-      await registrarAporteInversion({
-        movimientoId: insertado.id,
-        activoId,
-        monto: montoNumero,
-        fecha,
-        comentario: mov.comentario,
-        creadoPor: persona?.id ?? null,
-        participanteId: aporteParaId,
-      });
-    }
-    if (categoriaElegida?.grupo === "Fondos" && insertado) {
-      const fondoId = await fondoDeCategoria(categoriaElegida.id);
-      if (fondoId) {
-        await registrarAporteFondo({
-          movimientoId: insertado.id,
-          fondoId,
-          monto: montoNumero,
-          fecha,
-          comentario: mov.comentario,
-          creadoPor: persona?.id ?? null,
-        });
-      }
     }
 
     setMensaje("Guardado ✓");

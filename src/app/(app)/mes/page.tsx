@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { etiquetaPeriodo, formatoPesos, periodoActual, sumarMesesAPeriodo } from "@/lib/formato";
 import { arrastreDelMes, guardarConfigArrastre, obtenerConfigArrastre, type ArrastreMes, type ConfigArrastre } from "@/lib/arrastre";
@@ -11,6 +11,8 @@ import { aportesFondosPeriodo } from "@/lib/fondos";
 import { SelectorPeriodo } from "@/components/SelectorPeriodo";
 import { WaterfallChart } from "@/components/WaterfallChart";
 import { DesgloseSegmentado } from "@/components/DesgloseSegmentado";
+import { PagarTarjeta } from "@/components/PagarTarjeta";
+import { useCambios } from "@/lib/useCambios";
 import type { Cuenta, VDeudaTarjeta, VMovimiento, VPresupuestoMes, VResumenMensual } from "@/types/database";
 
 function proximoVencimiento(diaVencimiento: number | null): string | null {
@@ -50,11 +52,16 @@ export default function MesPage() {
   const [arrastre, setArrastre] = useState<ArrastreMes | null>(null);
   const [editandoArrastre, setEditandoArrastre] = useState(false);
   const [recarga, setRecarga] = useState(0);
+  const [pagando, setPagando] = useState<Cuenta | null>(null);
+  const [avisoPago, setAvisoPago] = useState<string | null>(null);
+
+  const periodoMostrado = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelado = false;
     async function cargar() {
-      setCargando(true);
+      // al recargar por un cambio (del otro telefono, un pago) se actualiza sin parpadear
+      if (periodoMostrado.current !== periodo) setCargando(true);
       const [
         { data: resumenData },
         { data: presupuestoData },
@@ -90,6 +97,7 @@ export default function MesPage() {
       setMovimientosGasto(movsGasto ?? []);
       setAhorroFondosEInversion(aportesFondos + aportesInversion);
       setCategoriaAbierta(null);
+      periodoMostrado.current = periodo;
       setCargando(false);
     }
     cargar();
@@ -97,6 +105,9 @@ export default function MesPage() {
       cancelado = true;
     };
   }, [periodo, recarga]);
+
+  // lo que anota el otro telefono (o un pago de tarjeta) se refleja solo
+  useCambios(["movimientos", "presupuestos", "fondos_movimientos", "inversion_activo_movs"], () => setRecarga((n) => n + 1));
 
   const indicadores = useMemo(() => {
     const r = resumen ?? {
@@ -161,22 +172,51 @@ export default function MesPage() {
               const vence = proximoVencimiento(cuenta?.dia_vencimiento ?? null);
               const href = `/historial?estado=PENDIENTE${cuenta ? `&cuenta=${cuenta.id}` : ""}`;
               return (
-                <Link key={d.tarjeta} href={href} className="flex items-center justify-between">
-                  <span className="text-sm">
-                    {d.tarjeta}
-                    <span className="block text-[11px] text-taupe/70">
-                      {d.compras} compra{d.compras === 1 ? "" : "s"} pendiente{d.compras === 1 ? "" : "s"} · ver detalle ›
+                <div key={d.tarjeta}>
+                  <Link href={href} className="flex items-center justify-between">
+                    <span className="text-sm">
+                      {d.tarjeta}
+                      <span className="block text-[11px] text-taupe/70">
+                        {d.compras} compra{d.compras === 1 ? "" : "s"} pendiente{d.compras === 1 ? "" : "s"} · ver detalle ›
+                      </span>
                     </span>
-                  </span>
-                  <div className="text-right">
-                    <div className="text-lg font-semibold">{formatoPesos(d.total_pendiente)}</div>
-                    {vence && <div className="text-[11px] text-taupe/70">vence el {vence}</div>}
-                  </div>
-                </Link>
+                    <div className="text-right">
+                      <div className="text-lg font-semibold">{formatoPesos(d.total_pendiente)}</div>
+                      {vence && <div className="text-[11px] text-taupe/70">vence el {vence}</div>}
+                    </div>
+                  </Link>
+                  {cuenta && (
+                    <button
+                      type="button"
+                      onClick={() => setPagando(cuenta)}
+                      className="mt-2 w-full rounded-xl bg-white py-2 text-sm font-semibold text-ink"
+                    >
+                      Pagar tarjeta
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
         </div>
+      )}
+
+      {pagando && (
+        <PagarTarjeta
+          tarjeta={pagando}
+          onCerrar={() => setPagando(null)}
+          onPagado={(texto) => {
+            setPagando(null);
+            setAvisoPago(texto);
+            setTimeout(() => setAvisoPago(null), 3000);
+            setRecarga((n) => n + 1);
+          }}
+        />
+      )}
+      {avisoPago && (
+        <p className="fixed inset-x-0 bottom-20 z-40 mx-auto w-fit max-w-[90%] rounded-full bg-ink px-4 py-2 text-center text-sm text-white shadow-lg">
+          {avisoPago}
+        </p>
       )}
 
       <div className="grid grid-cols-2 gap-3">

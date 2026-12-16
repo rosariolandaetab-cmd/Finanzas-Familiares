@@ -5,9 +5,11 @@ import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { formatoPesos, periodoActual } from "@/lib/formato";
 import { SelectorPeriodo } from "@/components/SelectorPeriodo";
+import { PagarTarjeta } from "@/components/PagarTarjeta";
+import { useCambios } from "@/lib/useCambios";
 import { cargarCatalogoPersonal, etiquetaCuentaPersonal, moverMovimientoAPersonal } from "@/lib/personal";
 import type { CategoriaPersonal, CuentaPersonal } from "@/types/database";
-import type { Categoria, Cuenta, EstadoMov, Persona, TipoFlujo, VMovimiento } from "@/types/database";
+import type { Auditoria, Categoria, Cuenta, EstadoMov, Persona, TipoFlujo, VMovimiento } from "@/types/database";
 
 const TIPOS: { valor: TipoFlujo; etiqueta: string }[] = [
   { valor: "GASTO", etiqueta: "Gasto" },
@@ -55,9 +57,8 @@ function Historial() {
   const [movimientos, setMovimientos] = useState<VMovimiento[]>([]);
   const [cargando, setCargando] = useState(true);
   const [editandoId, setEditandoId] = useState<string | null>(null);
-  const [seleccionMultiple, setSeleccionMultiple] = useState(false);
-  const [seleccionados, setSeleccionados] = useState<Set<string>>(new Set());
-  const [marcandoPagados, setMarcandoPagados] = useState(false);
+  const [pagando, setPagando] = useState<Cuenta | null>(null);
+  const [mensaje, setMensaje] = useState<string | null>(null);
 
   useEffect(() => {
     // sin filtrar por activa: en el historial hay movimientos viejos con
@@ -81,8 +82,8 @@ function Historial() {
     cargarCatalogoPersonal().then(setCatalogoPersonal);
   }, []);
 
-  const cargarMovimientos = useCallback(async () => {
-    setCargando(true);
+  const cargarMovimientos = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCargando(true);
     let query = supabase.from("v_movimientos").select("*").order("fecha_compra", { ascending: false });
     if (!todosLosMeses) query = query.eq("periodo_devengado", periodo);
     if (tipoFlujo !== "") query = query.eq("tipo_flujo", tipoFlujo);
@@ -102,39 +103,32 @@ function Historial() {
     cargarMovimientos();
   }, [cargarMovimientos]);
 
-  async function borrar(id: string) {
-    if (!confirm("¿Borrar este movimiento? No se puede deshacer.")) return;
-    await supabase.from("movimientos").delete().eq("id", id);
+  // lo que anota el otro telefono aparece solo
+  useCambios(["movimientos"], () => cargarMovimientos(true));
+
+  function avisar(texto: string, ms = 2500) {
+    setMensaje(texto);
+    setTimeout(() => setMensaje(null), ms);
+  }
+
+  // borra el movimiento junto con lo que cuelga de el (aporte a un fondo o a
+  // la inversion); si es un pago de tarjeta, las compras vuelven a pendientes
+  async function borrar(m: VMovimiento) {
+    const esPagoTarjeta = categorias.find((c) => c.id === m.categoria_id)?.codigo === "TR-03";
+    const pregunta = esPagoTarjeta
+      ? "¿Deshacer este pago de tarjeta? Las compras que pagaba vuelven a quedar pendientes."
+      : "¿Borrar este movimiento? No se puede deshacer.";
+    if (!confirm(pregunta)) return;
+    const { error } = await supabase.rpc("eliminar_movimiento", { p_id: m.id });
+    if (error) {
+      avisar(`No se pudo borrar: ${error.message}`, 4000);
+      return;
+    }
     setEditandoId(null);
     cargarMovimientos();
   }
 
-  function alternarSeleccion(m: VMovimiento) {
-    if (m.estado !== "PENDIENTE") return;
-    setSeleccionados((prev) => {
-      const next = new Set(prev);
-      if (next.has(m.id)) next.delete(m.id);
-      else next.add(m.id);
-      return next;
-    });
-  }
-
-  async function marcarSeleccionadosComoPagados() {
-    setMarcandoPagados(true);
-    const pendientes = movimientos.filter((m) => seleccionados.has(m.id));
-    await Promise.all(
-      pendientes.map((m) =>
-        supabase
-          .from("movimientos")
-          .update({ estado: "PAGADO", fecha_caja: m.fecha_compra, actualizado_en: new Date().toISOString() })
-          .eq("id", m.id)
-      )
-    );
-    setMarcandoPagados(false);
-    setSeleccionados(new Set());
-    setSeleccionMultiple(false);
-    cargarMovimientos();
-  }
+  const tarjetas = cuentas.filter((c) => c.tipo === "TARJETA_CREDITO");
 
   return (
     <div className="mx-auto max-w-md space-y-4 p-4">
@@ -145,17 +139,11 @@ function Historial() {
           <SelectorPeriodo periodo={periodo} onChange={setPeriodo} />
         )}
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setSeleccionMultiple((v) => !v);
-              setSeleccionados(new Set());
-              setEditandoId(null);
-            }}
-            className="text-xs text-clay underline"
-          >
-            {seleccionMultiple ? "Cancelar seleccion" : "Marcar varios pagados"}
-          </button>
+          {tarjetas.map((t) => (
+            <button key={t.id} type="button" onClick={() => setPagando(t)} className="text-xs text-clay underline">
+              {tarjetas.length > 1 ? `Pagar ${etiquetaCuenta(t)}` : "Pagar tarjeta"}
+            </button>
+          ))}
           <button
             type="button"
             onClick={() => setTodosLosMeses((v) => !v)}
@@ -165,10 +153,6 @@ function Historial() {
           </button>
         </div>
       </div>
-
-      {seleccionMultiple && (
-        <p className="text-xs text-taupe/70">Toca los movimientos pendientes que quieras marcar como pagados.</p>
-      )}
 
       <div className="flex flex-wrap gap-2">
         <button
@@ -266,46 +250,33 @@ function Historial() {
       ) : (
         <div className="space-y-2 pb-16">
           {movimientos.map((m) => {
-            if (!seleccionMultiple && editandoId === m.id) {
+            if (editandoId === m.id) {
               return (
                 <FilaEdicion
                   key={m.id}
                   movimiento={m}
                   categorias={categorias}
                   cuentas={cuentas}
+                  personas={personas}
                   catalogoPersonal={catalogoPersonal}
                   onCancelar={() => setEditandoId(null)}
                   onGuardado={() => {
                     setEditandoId(null);
                     cargarMovimientos();
                   }}
-                  onBorrar={() => borrar(m.id)}
+                  onBorrar={() => borrar(m)}
                 />
               );
             }
-            const seleccionable = seleccionMultiple && m.estado === "PENDIENTE";
-            const seleccionado = seleccionados.has(m.id);
             return (
               <button
                 key={m.id}
                 type="button"
-                onClick={() => (seleccionMultiple ? alternarSeleccion(m) : setEditandoId(m.id))}
-                disabled={seleccionMultiple && !seleccionable}
-                className={`w-full rounded-2xl bg-white p-3 text-left ring-1 ${
-                  seleccionado ? "ring-2 ring-clay" : "ring-sand"
-                } ${seleccionMultiple && !seleccionable ? "opacity-40" : ""}`}
+                onClick={() => setEditandoId(m.id)}
+                className="w-full rounded-2xl bg-white p-3 text-left ring-1 ring-sand"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    {seleccionMultiple && (
-                      <span
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${
-                          seleccionado ? "bg-clay text-white" : "bg-cream text-taupe/70"
-                        }`}
-                      >
-                        {seleccionado ? "✓" : ""}
-                      </span>
-                    )}
                     <div>
                       <p className="text-sm font-medium text-ink">{m.categoria}</p>
                       <p className="text-xs text-taupe/70">
@@ -337,17 +308,22 @@ function Historial() {
         </div>
       )}
 
-      {seleccionMultiple && seleccionados.size > 0 && (
-        <div className="fixed inset-x-0 bottom-20 mx-auto w-fit">
-          <button
-            type="button"
-            onClick={marcarSeleccionadosComoPagados}
-            disabled={marcandoPagados}
-            className="rounded-full bg-clay px-6 py-3 text-sm font-semibold text-white shadow-lg disabled:opacity-50"
-          >
-            {marcandoPagados ? "Guardando..." : `Marcar ${seleccionados.size} como pagado`}
-          </button>
-        </div>
+      {pagando && (
+        <PagarTarjeta
+          tarjeta={pagando}
+          onCerrar={() => setPagando(null)}
+          onPagado={(texto) => {
+            setPagando(null);
+            avisar(texto, 3000);
+            cargarMovimientos();
+          }}
+        />
+      )}
+
+      {mensaje && (
+        <p className="fixed inset-x-0 bottom-20 z-40 mx-auto w-fit max-w-[90%] rounded-full bg-ink px-4 py-2 text-center text-sm text-white shadow-lg">
+          {mensaje}
+        </p>
       )}
     </div>
   );
@@ -357,6 +333,7 @@ function FilaEdicion({
   movimiento,
   categorias,
   cuentas,
+  personas,
   catalogoPersonal,
   onCancelar,
   onGuardado,
@@ -365,6 +342,7 @@ function FilaEdicion({
   movimiento: VMovimiento;
   categorias: Categoria[];
   cuentas: Cuenta[];
+  personas: Persona[];
   catalogoPersonal: { cuentas: CuentaPersonal[]; categorias: CategoriaPersonal[] };
   onCancelar: () => void;
   onGuardado: () => void;
@@ -386,18 +364,58 @@ function FilaEdicion({
     (movimiento.tipo_flujo === "GASTO" || movimiento.tipo_flujo === "INGRESO") &&
     movimiento.grupo !== "Asignacion personal" &&
     movimiento.grupo !== "Fondos";
-  const esDeInversion = ["TR-01", "TR-02", "IN-04"].includes(categoriaActual?.codigo ?? "");
+  const codigo = categoriaActual?.codigo ?? "";
 
-  if (esDeInversion) {
+  // quien lo anoto y quien lo cambio por ultima vez
+  const [historia, setHistoria] = useState<Auditoria[]>([]);
+  useEffect(() => {
+    supabase
+      .from("auditoria")
+      .select("*")
+      .eq("tabla", "movimientos")
+      .eq("registro_id", movimiento.id)
+      .order("fecha")
+      .then(({ data }) => setHistoria(data ?? []));
+  }, [movimiento.id]);
+  const nombrePersona = (id: number | null | undefined) => personas.find((p) => p.id === id)?.nombre;
+  const creador = nombrePersona(movimiento.creado_por) ?? nombrePersona(historia.find((h) => h.accion === "CREAR")?.persona_id);
+  const ultimaEdicion = [...historia].reverse().find((h) => h.accion === "EDITAR");
+  const textoHistoria = [
+    `Anotado${creador ? ` por ${creador}` : ""} el ${new Date(movimiento.creado_en).toLocaleDateString("es-CL")}`,
+    ultimaEdicion &&
+      `ultimo cambio${nombrePersona(ultimaEdicion.persona_id) ? ` por ${nombrePersona(ultimaEdicion.persona_id)}` : ""} el ${new Date(
+        ultimaEdicion.fecha
+      ).toLocaleDateString("es-CL")}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  // movimientos con algo colgando (inversion, fondo, pago de tarjeta): no se
+  // editan aqui para que no se descuadren; se pueden borrar completos
+  const explicacionBloqueo = ["TR-01", "TR-02", "IN-04"].includes(codigo)
+    ? "Tiene el reparto por persona en la pestana Inversion: editalo o borralo desde ahi. Si lo borras aqui, tambien se borra de la inversion."
+    : movimiento.grupo === "Fondos" || codigo === "TR-06"
+    ? "Esta ligado a un fondo. Para cambiarlo, borralo (tambien se borra del fondo) y registralo de nuevo."
+    : codigo === "TR-03"
+    ? "Es un pago de tarjeta. Si lo borras, se deshace el pago: las compras que pagaba vuelven a quedar pendientes."
+    : null;
+
+  if (explicacionBloqueo) {
     return (
       <div className="space-y-2 rounded-2xl bg-white p-3 ring-2 ring-clay">
-        <p className="text-sm text-ink/70">
-          Este movimiento tiene el detalle de reparto por persona en la pestana Inversion. Para editarlo o borrarlo,
-          hazlo desde ahi para que no se desincronice.
+        <p className="text-sm font-medium text-ink">
+          {movimiento.categoria} · {formatoPesos(movimiento.monto)}
         </p>
-        <button type="button" onClick={onCancelar} className="rounded-xl bg-cream px-3 py-2 text-sm">
-          Cerrar
-        </button>
+        <p className="text-sm text-ink/70">{explicacionBloqueo}</p>
+        <p className="text-[11px] text-taupe/70">{textoHistoria}</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={onCancelar} className="flex-1 rounded-xl bg-cream px-3 py-2 text-sm">
+            Cerrar
+          </button>
+          <button type="button" onClick={onBorrar} className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">
+            {codigo === "TR-03" ? "Deshacer pago" : "Borrar"}
+          </button>
+        </div>
       </div>
     );
   }
@@ -419,7 +437,8 @@ function FilaEdicion({
       .from("movimientos")
       .update({
         fecha_compra: fecha,
-        fecha_caja: estado === "PAGADO" ? fecha : null,
+        // si ya estaba pagado se respeta su fecha de pago (en credito es la del pago, no la de compra)
+        fecha_caja: estado === "PAGADO" ? movimiento.fecha_caja ?? fecha : null,
         categoria_id: categoriaId,
         monto: Number(monto || "0"),
         cuenta_id: cuentaId,
@@ -486,6 +505,7 @@ function FilaEdicion({
         onChange={(e) => setComentario(e.target.value)}
         className="w-full rounded-xl border border-sand px-2 py-2 text-sm"
       />
+      <p className="text-[11px] text-taupe/70">{textoHistoria}</p>
       <div className="flex gap-2 pt-1">
         <button
           type="button"
@@ -535,7 +555,8 @@ function MoverAPersonal({
     // solo lo pagado con tarjeta de credito puede quedar pendiente
     const conCredito = catalogo.cuentas.find((c) => c.id === cuentaId)?.tipo === "CREDITO";
     const r = await moverMovimientoAPersonal({
-      movimiento: { ...movimiento, estado: esGasto && conCredito ? movimiento.estado : "PAGADO" },
+      movimientoId: movimiento.id,
+      estado: esGasto && conCredito ? movimiento.estado : "PAGADO",
       categoriaId,
       cuentaId: esGasto ? cuentaId : null,
     });

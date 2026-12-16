@@ -312,6 +312,26 @@ export type MovimientoPersonalInsert = {
   comentario: string | null;
 };
 
+// lo que recibe registrar_movimiento: el movimiento + los datos de su efecto
+// (a que inversion va un aporte y para quien). "id" lo genera el telefono para
+// que un reintento sin señal no lo duplique.
+export type RegistroMovimiento = MovimientoInsert & {
+  id: string;
+  activo_id?: number | null;
+  participante_id?: number | null;
+};
+
+export type Auditoria = {
+  id: number;
+  tabla: string;
+  registro_id: string;
+  accion: "CREAR" | "EDITAR" | "BORRAR";
+  persona_id: number | null;
+  fecha: string;
+  antes: Record<string, unknown> | null;
+  despues: Record<string, unknown> | null;
+};
+
 export type Configuracion = {
   clave: string;
   valor: string;
@@ -416,6 +436,12 @@ export type Database = {
         Update: Partial<MovimientoPersonalInsert> & { actualizado_en?: string };
         Relationships: [];
       };
+      auditoria: {
+        Row: Auditoria;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       configuracion: {
         Row: Configuracion;
         Insert: Configuracion;
@@ -449,6 +475,54 @@ export type Database = {
         Relationships: [];
       };
     };
-    Functions: Record<string, never>;
+    // funciones de la base de datos (14_fase1_operaciones_completas.sql): cada
+    // una guarda una operacion completa o nada
+    Functions: {
+      registrar_movimiento: { Args: { p: RegistroMovimiento }; Returns: string };
+      eliminar_movimiento: { Args: { p_id: string }; Returns: undefined };
+      retirar_inversion: {
+        Args: {
+          p_activo: number;
+          p_monto: number;
+          p_fecha: string;
+          p_comentario: string | null;
+          p_participantes: number[];
+          p_fondo_destino: number | null;
+        };
+        Returns: undefined;
+      };
+      traspasar_inversion: {
+        Args: { p_origen: number; p_destino: number; p_monto: number; p_fecha: string; p_comentario: string | null };
+        Returns: undefined;
+      };
+      actualizar_valor_inversion: {
+        Args: { p_activo: number; p_valor_nuevo: number; p_fecha: string; p_comentario: string | null };
+        Returns: number;
+      };
+      agregar_saldo_inversion: {
+        Args: {
+          p_activo: number;
+          p_fecha: string;
+          p_comentario: string | null;
+          p_asignaciones: { participante_id: number; monto: number }[];
+        };
+        Returns: undefined;
+      };
+      eliminar_operacion_inversion: { Args: { p_op: string }; Returns: undefined };
+      retirar_fondo: {
+        Args: { p_fondo: number; p_monto: number; p_fecha: string; p_comentario: string | null };
+        Returns: undefined;
+      };
+      crear_fondo: { Args: { p_nombre: string }; Returns: number };
+      mover_a_personal: {
+        Args: { p_mov: string; p_categoria: number; p_cuenta: number | null; p_estado: EstadoMov };
+        Returns: undefined;
+      };
+      pagar_tarjeta: {
+        Args: { p_tarjeta: number; p_fecha: string; p_monto: number; p_compras: string[]; p_ajuste: boolean };
+        Returns: { pago: string; compras: number; suma: number; diferencia: number };
+      };
+      ping: { Args: Record<string, never>; Returns: number };
+    };
   };
 };
