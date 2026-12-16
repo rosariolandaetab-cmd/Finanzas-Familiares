@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useAuth } from "@/context/AuthContext";
 import { formatoPesos, hoyISO } from "@/lib/formato";
 import {
   actualizarSaldoInicialFondo,
@@ -12,9 +11,9 @@ import {
 } from "@/lib/fondos";
 import { supabase } from "@/lib/supabase/client";
 import type { MovimientoFondo, VFondoSaldo } from "@/types/database";
+import { useCambios } from "@/lib/useCambios";
 
 export function FondosTab() {
-  const { persona } = useAuth();
   const [saldos, setSaldos] = useState<VFondoSaldo[]>([]);
   const [historial, setHistorial] = useState<MovimientoFondo[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -34,8 +33,8 @@ export function FondosTab() {
   const [comentariosMov, setComentariosMov] = useState<Map<string, string>>(new Map());
   const [movAbierto, setMovAbierto] = useState<string | null>(null);
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCargando(true);
     const [s, { data: hist }, { data: todosFondos }] = await Promise.all([
       obtenerSaldosFondos(),
       supabase.from("fondos_movimientos").select("*").order("fecha", { ascending: false }).limit(300),
@@ -93,6 +92,9 @@ export function FondosTab() {
     cargar();
   }, [cargar]);
 
+  // lo que cambia el otro telefono aparece solo
+  useCambios(["fondos_movimientos"], () => cargar(true));
+
   const totalFondos = saldos.reduce((a, s) => a + Math.max(0, s.saldo_actual), 0);
 
   function limpiarForm() {
@@ -111,7 +113,6 @@ export function FondosTab() {
       monto: montoNumero,
       fecha,
       comentario: comentario.trim() || null,
-      creadoPor: persona?.id ?? null,
     });
     setGuardando(false);
     if (error) {

@@ -7,6 +7,7 @@ import { DesgloseSegmentado } from "@/components/DesgloseSegmentado";
 import { SelectorPeriodo } from "@/components/SelectorPeriodo";
 import { CLASES_SEMAFORO, colorSemaforo } from "@/lib/semaforo";
 import type { Categoria, Presupuesto, PresupuestoInsert, TipoTope, VPresupuestoMes, VResumenMensual } from "@/types/database";
+import { useCambios } from "@/lib/useCambios";
 
 type FilaEdicion = { tipo: TipoTope; valorTexto: string };
 type FilaCategoria = Categoria & { gastado: number; tope: number };
@@ -25,8 +26,8 @@ export default function PresupuestoPage() {
   const [mensajeError, setMensajeError] = useState<string | null>(null);
   const [mensajeOk, setMensajeOk] = useState<string | null>(null);
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCargando(true);
     const [{ data: cats }, { data: pres }, { data: vistaData }, { data: resumenData }] = await Promise.all([
       supabase.from("categorias").select("*").eq("tipo", "GASTO").eq("activa", true).order("orden"),
       supabase.from("presupuestos").select("*").eq("periodo", periodo),
@@ -61,6 +62,12 @@ export default function PresupuestoPage() {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  // lo que cambia el otro telefono aparece solo (sin pisar lo que estas editando)
+  const hayCambiosSinGuardar = sucios.size > 0;
+  useCambios(["presupuestos", "movimientos"], () => {
+    if (!hayCambiosSinGuardar) cargar(true);
+  });
 
   const vistaPorCategoria = useMemo(() => {
     const mapa = new Map<string, VPresupuestoMes>();
