@@ -24,9 +24,9 @@ detalle completo.
    telefonos.
 8. Copia `.env.example` a `.env.local` y completa las credenciales de tu proyecto Supabase
    (`NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`). No subas `.env.local` al repositorio.
-7. Instala dependencias: `npm install`
-8. Levanta el servidor de desarrollo: `npm run dev`
-9. Abre `http://localhost:3000`
+9. Instala dependencias: `npm install`
+10. Levanta el servidor de desarrollo: `npm run dev`
+11. Abre `http://localhost:3000`
 
 La base de datos (esquema, categorias y movimientos) ya existe en Supabase — este proyecto solo la
 lee y escribe. Los cambios de estructura (como `02_actualizacion_inversion.sql`) se entregan como
