@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { encolarMovimiento, sincronizarPendientes } from "@/lib/offlineQueue";
 import { hoyISO } from "@/lib/formato";
+import { FijosDelMes } from "@/components/FijosDelMes";
 import type { Categoria, Cuenta, Persona, RegistroMovimiento, TipoFlujo } from "@/types/database";
 
 type MedioPago = "DEBITO" | "CREDITO";
@@ -44,6 +45,8 @@ export function RegistrarForm({ persona }: { persona: Persona | null }) {
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [pendientesSync, setPendientesSync] = useState(0);
+  // comentarios usados antes, por categoria (para sugerirlos con un toque)
+  const [comentariosPrevios, setComentariosPrevios] = useState<Record<number, string[]>>({});
 
   useEffect(() => {
     async function cargar() {
@@ -58,6 +61,31 @@ export function RegistrarForm({ persona }: { persona: Persona | null }) {
         .eq("activo", true)
         .order("id");
       setParticipantesInversion(parts ?? []);
+      const { data: recientes } = await supabase
+        .from("movimientos")
+        .select("categoria_id, comentario")
+        .not("comentario", "is", null)
+        .order("fecha_compra", { ascending: false })
+        .limit(600);
+      const conteo: Record<number, Map<string, { texto: string; veces: number }>> = {};
+      for (const r of recientes ?? []) {
+        const texto = (r.comentario ?? "").trim();
+        if (!texto || texto.length > 40) continue;
+        const mapa = (conteo[r.categoria_id] ??= new Map());
+        const clave = texto.toLowerCase();
+        const previo = mapa.get(clave);
+        if (previo) previo.veces++;
+        else mapa.set(clave, { texto, veces: 1 });
+      }
+      const sugeridos: Record<number, string[]> = {};
+      for (const [cat, mapa] of Object.entries(conteo)) {
+        // los mas usados primero; a igual uso, el mas reciente (orden de llegada)
+        sugeridos[Number(cat)] = [...mapa.values()]
+          .sort((a, b) => b.veces - a.veces)
+          .slice(0, 5)
+          .map((x) => x.texto);
+      }
+      setComentariosPrevios(sugeridos);
       setActivosInversion(activos ?? []);
       if ((activos ?? []).length === 1) setActivoId(activos![0].id);
       if (errCats || errCts) {
@@ -231,6 +259,14 @@ export function RegistrarForm({ persona }: { persona: Persona | null }) {
           {pendientesSync} movimiento(s) esperando señal para sincronizar
         </p>
       )}
+
+      <FijosDelMes
+        cuentas={cuentas}
+        onRegistrado={(texto) => {
+          setMensaje(texto);
+          setTimeout(() => setMensaje(null), 2500);
+        }}
+      />
 
       <div>
         <label className="mb-1 block text-sm font-medium text-taupe">Monto</label>
@@ -453,6 +489,22 @@ export function RegistrarForm({ persona }: { persona: Persona | null }) {
           placeholder="Ej: almuerzo con amigos"
           className="w-full rounded-2xl border border-sand px-3 py-3 text-base"
         />
+        {categoriaId !== null && (comentariosPrevios[categoriaId] ?? []).length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {(comentariosPrevios[categoriaId] ?? [])
+              .filter((t) => t.toLowerCase() !== comentario.trim().toLowerCase())
+              .map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setComentario(t)}
+                  className="rounded-full bg-cream px-3 py-1 text-xs text-taupe ring-1 ring-sand"
+                >
+                  {t}
+                </button>
+              ))}
+          </div>
+        )}
       </div>
 
       <button
@@ -465,7 +517,7 @@ export function RegistrarForm({ persona }: { persona: Persona | null }) {
       </button>
 
       {mensaje && (
-        <p className="fixed inset-x-0 bottom-4 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm text-white shadow-lg">
+        <p className="fixed inset-x-0 bottom-24 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm text-white shadow-lg">
           {mensaje}
         </p>
       )}

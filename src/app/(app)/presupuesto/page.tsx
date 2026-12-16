@@ -260,7 +260,7 @@ export default function PresupuestoPage() {
       />
 
       {sucios.size > 0 && (
-        <div className="fixed inset-x-0 bottom-20 mx-auto w-fit">
+        <div className="fixed inset-x-0 bottom-24 mx-auto w-fit">
           <button
             type="button"
             onClick={guardarCambios}
@@ -273,12 +273,12 @@ export default function PresupuestoPage() {
       )}
 
       {mensajeError && (
-        <p className="fixed inset-x-0 bottom-20 mx-auto w-fit rounded-full bg-red-600 px-4 py-2 text-sm text-white shadow-lg">
+        <p className="fixed inset-x-0 bottom-24 mx-auto w-fit rounded-full bg-red-600 px-4 py-2 text-sm text-white shadow-lg">
           {mensajeError}
         </p>
       )}
       {mensajeOk && (
-        <p className="fixed inset-x-0 bottom-20 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm text-white shadow-lg">
+        <p className="fixed inset-x-0 bottom-24 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm text-white shadow-lg">
           {mensajeOk}
         </p>
       )}

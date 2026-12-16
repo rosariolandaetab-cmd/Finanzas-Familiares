@@ -65,7 +65,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthProvider value={{ session, persona }}>
-      <div className="pb-20 pt-2">{children}</div>
+      <div className="pb-28 pt-2">{children}</div>
       <AppMenu nombreUsuario={persona?.nombre ?? session.user.email ?? ""} />
     </AuthProvider>
   );
