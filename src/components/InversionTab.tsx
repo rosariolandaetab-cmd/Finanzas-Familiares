@@ -15,6 +15,7 @@ import {
   TIPOS_ACTIVO,
   type Portafolio,
   type ResumenActivo,
+  type ResumenParticipante,
 } from "@/lib/inversion";
 import { obtenerSaldosFondos } from "@/lib/fondos";
 import { EvolucionParticipantesChart, type PuntoParticipantes } from "@/components/EvolucionParticipantesChart";
@@ -35,6 +36,7 @@ const ETIQUETA_TIPO_MOV: Record<TipoMovActivo, string> = {
   RETIRO: "Retiro",
   TRASPASO: "Traspaso",
   VALOR: "Actualizacion de valor",
+  REPARTO: "Reparto por dueno",
 };
 
 function porcentaje(valor: number | null) {
@@ -73,6 +75,7 @@ export function InversionTab() {
   const [mensaje, setMensaje] = useState<string | null>(null);
 
   const [operacionAbierta, setOperacionAbierta] = useState<string | null>(null);
+  const [duenoAbierto, setDuenoAbierto] = useState<number | null>(null);
   const [verAnterior, setVerAnterior] = useState(false);
 
   const cargar = useCallback(async (silencioso = false) => {
@@ -143,24 +146,49 @@ export function InversionTab() {
     return lista.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creadoEn.localeCompare(a.creadoEn));
   }, [portafolio, comentariosMov, nombreActivo]);
 
-  // evolucion del valor de cada persona: cuotas de cada uno x valor cuota de ese dia
+  // evolucion del valor de cada persona: sus cuotas x valor cuota de ese dia.
+  // Antes del cambio a duenos por inversion, una sola bolsa comun; despues, el
+  // valor cuota de cada inversion.
   const evolucion = useMemo(() => {
     if (!portafolio) return [];
     const fechas = Array.from(new Set([...portafolio.movs.map((m) => m.fecha), ...portafolio.cuotas.map((c) => c.fecha)])).sort();
-    let total = 0;
-    const cuotas = new Map<number, number>();
+    const valorActivo = new Map<number, number>();
+    const cuotasActivo = new Map<number, number>();
+    const cuotasComunes = new Map<number, number>();
+    const cuotasPorActivo = new Map<string, number>(); // "participante-activo"
     const puntos: PuntoParticipantes[] = [];
     for (const f of fechas) {
-      total += portafolio.movs.filter((m) => m.fecha === f).reduce((s, m) => s + m.monto, 0);
-      for (const c of portafolio.cuotas.filter((x) => x.fecha === f)) {
-        cuotas.set(c.participante_id, (cuotas.get(c.participante_id) ?? 0) + Number(c.cuotas));
+      for (const m of portafolio.movs.filter((x) => x.fecha === f)) {
+        valorActivo.set(m.activo_id, (valorActivo.get(m.activo_id) ?? 0) + m.monto);
       }
-      const cuotasTotales = Array.from(cuotas.values()).reduce((s, n) => s + n, 0);
-      const valorCuota = cuotasTotales > 0 ? total / cuotasTotales : 0;
+      for (const c of portafolio.cuotas.filter((x) => x.fecha === f)) {
+        const n = Number(c.cuotas);
+        if (c.activo_id === null) {
+          cuotasComunes.set(c.participante_id, (cuotasComunes.get(c.participante_id) ?? 0) + n);
+        } else {
+          cuotasActivo.set(c.activo_id, (cuotasActivo.get(c.activo_id) ?? 0) + n);
+          const clave = `${c.participante_id}-${c.activo_id}`;
+          cuotasPorActivo.set(clave, (cuotasPorActivo.get(clave) ?? 0) + n);
+        }
+      }
+      const total = Array.from(valorActivo.values()).reduce((s, n) => s + n, 0);
+      const despuesDelCambio = portafolio.desde !== null && f >= portafolio.desde;
+      const totalComunes = Array.from(cuotasComunes.values()).reduce((s, n) => s + n, 0);
       const punto: PuntoParticipantes = {
         etiqueta: new Date(f + "T00:00:00").toLocaleDateString("es-CL", { day: "numeric", month: "short" }),
       };
-      for (const p of portafolio.participantes) punto[p.nombre] = Math.round((cuotas.get(p.id) ?? 0) * valorCuota);
+      for (const p of portafolio.participantes) {
+        let valor = 0;
+        if (despuesDelCambio) {
+          for (const [activo, n] of cuotasActivo) {
+            const propias = cuotasPorActivo.get(`${p.id}-${activo}`) ?? 0;
+            if (propias !== 0 && n > 0) valor += (propias * (valorActivo.get(activo) ?? 0)) / n;
+          }
+        } else if (totalComunes > 0) {
+          valor = ((cuotasComunes.get(p.id) ?? 0) * total) / totalComunes;
+        }
+        punto[p.nombre] = Math.round(valor);
+      }
       puntos.push(punto);
     }
     return puntos;
@@ -262,6 +290,10 @@ export function InversionTab() {
     return <div className="flex min-h-[40dvh] items-center justify-center text-taupe/70">Cargando...</div>;
   }
 
+  const personas = portafolio.participantes.filter((p) => p.tipo !== "META");
+  const metas = portafolio.participantes.filter((p) => p.tipo === "META" && Math.abs(p.valor) >= 1);
+  const nombreParticipante = (id: number) => portafolio.participantes.find((p) => p.id === id)?.nombre ?? "?";
+
   const puedeConfirmar =
     !guardando &&
     (accion === "NUEVO"
@@ -287,23 +319,38 @@ export function InversionTab() {
 
       <div>
         <h2 className="mb-2 text-sm font-medium text-taupe">¿De quien es?</h2>
-        <div className="grid grid-cols-2 gap-2">
-          {portafolio.participantes.map((p) => (
-            <div key={p.id} className="rounded-2xl bg-white p-3 ring-1 ring-sand">
-              <p className="text-xs text-taupe">
-                {p.nombre} · {Math.round(p.porcentaje * 100)}%
-              </p>
-              <p className="mt-1 text-lg font-semibold text-ink">{formatoPesos(p.valor)}</p>
-              <p className="text-[11px] text-taupe/70">
-                Puso {formatoPesos(p.aportado)} · gano {formatoPesos(p.valor - p.aportado)}
-              </p>
-            </div>
+        <div className="space-y-2">
+          {personas.map((p) => (
+            <TarjetaDueno
+              key={p.id}
+              dueno={p}
+              abierta={duenoAbierto === p.id}
+              onTocar={() => setDuenoAbierto(duenoAbierto === p.id ? null : p.id)}
+              nombreActivo={nombreActivo}
+            />
           ))}
         </div>
-        <p className="mt-1 text-[11px] text-taupe/70">
-          Todo es una bolsa comun. Cada aporte compra cuotas (Rocha y Lalo segun los sueldos del mes, o para quien se
-          elija); las ganancias suben el valor de la cuota (hoy {formatoPesos(portafolio.valorCuota)}), asi que a cada
-          uno le toca segun lo que tiene.
+        {metas.length > 0 && (
+          <>
+            <h3 className="mb-2 mt-4 text-xs font-medium uppercase tracking-wide text-taupe/70">Metas</h3>
+            <div className="space-y-2">
+              {metas.map((p) => (
+                <TarjetaDueno
+                  key={p.id}
+                  dueno={p}
+                  abierta={duenoAbierto === p.id}
+                  onTocar={() => setDuenoAbierto(duenoAbierto === p.id ? null : p.id)}
+                  nombreActivo={nombreActivo}
+                  esMeta
+                />
+              ))}
+            </div>
+          </>
+        )}
+        <p className="mt-2 text-[11px] text-taupe/70">
+          {portafolio.porActivo
+            ? "Cada inversion tiene sus duenos: lo que gana una inversion es de sus duenos, segun lo que tiene cada uno en ella. Toca a cada uno para ver donde esta su plata."
+            : "Todo es una bolsa comun: a cada uno le toca segun lo que tiene del total."}
         </p>
       </div>
 
@@ -332,6 +379,13 @@ export function InversionTab() {
                   </p>
                 </div>
               </div>
+              {a.duenos.length > 0 && (
+                <p className="mt-1 text-[11px] text-taupe">
+                  {a.duenos
+                    .map((d) => `${nombreParticipante(d.participanteId)} ${Math.round(d.porcentaje * 100)}%`)
+                    .join(" · ")}
+                </p>
+              )}
               <div className="mt-2 flex items-center justify-between text-xs">
                 <button type="button" onClick={() => eliminarActivo(a)} className="text-red-600">
                   Eliminar
@@ -481,7 +535,14 @@ export function InversionTab() {
                 <div>
                   <p className="mb-1 text-xs text-taupe">¿De quien sale?</p>
                   <div className="flex flex-wrap gap-2">
-                    {portafolio.participantes.map((p) => {
+                    {portafolio.participantes
+                      .filter(
+                        (p) =>
+                          !portafolio.porActivo ||
+                          !activoId ||
+                          activosVigentes.find((a) => a.id === activoId)?.duenos.some((d) => d.participanteId === p.id)
+                      )
+                      .map((p) => {
                       const elegido = retiranIds.includes(p.id);
                       return (
                         <button
@@ -685,5 +746,60 @@ export function InversionTab() {
         </p>
       )}
     </div>
+  );
+}
+
+// Un dueno (persona o meta) en "¿De quien es?": al tocarlo muestra en que
+// inversiones esta su plata y que parte de cada una le corresponde.
+function TarjetaDueno({
+  dueno,
+  abierta,
+  onTocar,
+  nombreActivo,
+  esMeta,
+}: {
+  dueno: ResumenParticipante;
+  abierta: boolean;
+  onTocar: () => void;
+  nombreActivo: (id: number) => string;
+  esMeta?: boolean;
+}) {
+  const ganancia = dueno.valor - dueno.aportado;
+  return (
+    <button type="button" onClick={onTocar} className="w-full rounded-2xl bg-white p-3 text-left ring-1 ring-sand">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs text-taupe">
+            {dueno.nombre}
+            {esMeta ? " · meta" : ""} · {Math.round(dueno.porcentaje * 100)}% del total
+          </p>
+          <p className="mt-0.5 text-lg font-semibold text-ink">{formatoPesos(dueno.valor)}</p>
+        </div>
+        <div className="text-right text-[11px] text-taupe/70">
+          {!esMeta && (
+            <>
+              <p>Puso {formatoPesos(dueno.aportado)}</p>
+              <p className={ganancia < 0 ? "text-red-600" : "text-emerald-700"}>
+                {ganancia < 0 ? "Perdio" : "Gano"} {formatoPesos(Math.abs(ganancia))}
+              </p>
+            </>
+          )}
+          {dueno.partes.length > 0 && <p className="mt-0.5">{abierta ? "ocultar ▾" : "donde esta ▸"}</p>}
+        </div>
+      </div>
+      {abierta && dueno.partes.length > 0 && (
+        <div className="mt-2 space-y-1 border-t border-sand/60 pt-2 text-xs">
+          {dueno.partes.map((parte) => (
+            <div key={parte.activoId} className="flex items-center justify-between">
+              <span className="text-taupe">
+                {nombreActivo(parte.activoId)}
+                <span className="text-taupe/60"> · {Math.round(parte.porcentaje * 1000) / 10}% de esa inversion</span>
+              </span>
+              <span className="font-medium text-ink">{formatoPesos(parte.valor)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </button>
   );
 }

@@ -13,11 +13,12 @@ import type {
 // Donde esta la plata: cada activo (fondo, terreno, prestamo...) tiene
 // movimientos cuyo monto cambia su valor. Valor del activo = suma de montos.
 //
-// De quien es: todo el portafolio es una bolsa comun repartida en cuotas.
-// Valor cuota = valor total del portafolio / cuotas totales. Al aportar se
-// compran cuotas al valor del dia, al retirar se venden. Las ganancias
-// (actualizar valor) no cambian las cuotas, solo suben su valor, asi que el
-// reparto entre Rocha y Lalo siempre cuadra solo.
+// De quien es: cada inversion tiene sus propios duenos, con cuotas de esa
+// inversion (16_fase3_duenos_por_inversion.sql). Valor cuota de una inversion =
+// lo que vale / sus cuotas. Al aportar se compran cuotas, al retirar se venden;
+// las ganancias suben el valor de la cuota, asi que se reparten solas entre
+// los duenos de ESA inversion. Antes de ese cambio todo era una bolsa comun
+// (cuotas sin activo_id): si todavia no se corre el script, se usa ese modelo.
 
 const VALOR_CUOTA_INICIAL = 1000;
 
@@ -31,18 +32,23 @@ export const TIPOS_ACTIVO: { valor: TipoActivoInversion; etiqueta: string }[] = 
   { valor: "OTRO", etiqueta: "Otro" },
 ];
 
+export type DuenoActivo = { participanteId: number; valor: number; porcentaje: number };
+
 export type ResumenActivo = ActivoInversion & {
   valor: number;
   capital: number; // lo puesto neto (aportes + traspasos - retiros)
   ganancia: number; // suma de actualizaciones de valor
   retorno: number | null; // ganancia / capital
+  duenos: DuenoActivo[]; // de quien es esta inversion (vacio en el modelo de bolsa comun)
 };
 
+export type ParteParticipante = { activoId: number; valor: number; porcentaje: number };
+
 export type ResumenParticipante = ParticipanteInversion & {
-  cuotas: number;
   valor: number;
-  porcentaje: number;
+  porcentaje: number; // del total del portafolio
   aportado: number; // aportes - retiros en pesos
+  partes: ParteParticipante[]; // donde esta su plata (vacio en el modelo de bolsa comun)
 };
 
 export type Portafolio = {
@@ -52,7 +58,8 @@ export type Portafolio = {
   participantes: ResumenParticipante[];
   total: number;
   gananciaTotal: number;
-  valorCuota: number;
+  porActivo: boolean; // true desde el cambio a duenos por inversion
+  desde: string | null; // fecha del cambio a duenos por inversion
 };
 
 function calcularValorCuota(total: number, cuotasTotales: number) {
@@ -68,28 +75,60 @@ export async function obtenerPortafolio(): Promise<Portafolio> {
   ]);
 
   const listaMovs = movs ?? [];
+  const listaCuotas = cuotas ?? [];
+  const porActivo = listaCuotas.some((c) => c.activo_id !== null);
+  const opsReparto = new Set(listaMovs.filter((m) => m.tipo === "REPARTO").map((m) => m.operacion_id));
+  const desde = listaMovs.filter((m) => m.tipo === "REPARTO").map((m) => m.fecha).sort()[0] ?? null;
+
+  // valor y valor cuota de cada inversion
+  const valorDe = new Map<number, number>();
+  for (const m of listaMovs) valorDe.set(m.activo_id, (valorDe.get(m.activo_id) ?? 0) + m.monto);
+  const cuotasDe = new Map<number, number>();
+  for (const c of listaCuotas) if (c.activo_id !== null) cuotasDe.set(c.activo_id, (cuotasDe.get(c.activo_id) ?? 0) + Number(c.cuotas));
+  const precioDe = (activoId: number) => calcularValorCuota(valorDe.get(activoId) ?? 0, cuotasDe.get(activoId) ?? 0);
+
   const resumenActivos: ResumenActivo[] = (activos ?? []).map((a) => {
     const propios = listaMovs.filter((m) => m.activo_id === a.id);
     const valor = propios.reduce((s, m) => s + m.monto, 0);
     const ganancia = propios.filter((m) => m.tipo === "VALOR").reduce((s, m) => s + m.monto, 0);
     const capital = valor - ganancia;
-    return { ...a, valor, capital, ganancia, retorno: capital > 0 ? ganancia / capital : null };
+    const porDueno = new Map<number, number>();
+    for (const c of listaCuotas) {
+      if (c.activo_id === a.id) porDueno.set(c.participante_id, (porDueno.get(c.participante_id) ?? 0) + Number(c.cuotas));
+    }
+    const duenos = Array.from(porDueno.entries())
+      .map(([participanteId, n]) => ({ participanteId, valor: Math.round(n * precioDe(a.id)), porcentaje: valor > 0 ? (n * precioDe(a.id)) / valor : 0 }))
+      .filter((d) => Math.abs(d.valor) >= 1)
+      .sort((x, y) => y.valor - x.valor);
+    return { ...a, valor, capital, ganancia, retorno: capital > 0 ? ganancia / capital : null, duenos };
   });
 
   const total = resumenActivos.reduce((s, a) => s + a.valor, 0);
-  const listaCuotas = cuotas ?? [];
-  const cuotasTotales = listaCuotas.reduce((s, c) => s + Number(c.cuotas), 0);
-  const valorCuota = calcularValorCuota(total, cuotasTotales);
+  // modelo anterior: una sola bolsa comun
+  const cuotasComunes = listaCuotas.filter((c) => c.activo_id === null).reduce((s, c) => s + Number(c.cuotas), 0);
+  const precioComun = calcularValorCuota(total, cuotasComunes);
 
   const resumenParticipantes: ResumenParticipante[] = (participantes ?? []).map((p) => {
     const propias = listaCuotas.filter((c) => c.participante_id === p.id);
-    const nCuotas = propias.reduce((s, c) => s + Number(c.cuotas), 0);
+    const partes: ParteParticipante[] = porActivo
+      ? resumenActivos
+          .map((a) => {
+            const d = a.duenos.find((x) => x.participanteId === p.id);
+            return d ? { activoId: a.id, valor: d.valor, porcentaje: d.porcentaje } : null;
+          })
+          .filter((x): x is ParteParticipante => x !== null)
+          .sort((x, y) => y.valor - x.valor)
+      : [];
+    const valor = porActivo
+      ? partes.reduce((s, x) => s + x.valor, 0)
+      : Math.round(propias.reduce((s, c) => s + Number(c.cuotas), 0) * precioComun);
     return {
       ...p,
-      cuotas: nCuotas,
-      valor: Math.round(nCuotas * valorCuota),
-      porcentaje: cuotasTotales > 0 ? nCuotas / cuotasTotales : 0,
-      aportado: propias.reduce((s, c) => s + c.monto, 0),
+      valor,
+      porcentaje: total > 0 ? valor / total : 0,
+      // el reparto al cambiar de modelo no es plata nueva: no cuenta como aportado
+      aportado: propias.filter((c) => !opsReparto.has(c.operacion_id)).reduce((s, c) => s + c.monto, 0),
+      partes,
     };
   });
 
@@ -100,7 +139,8 @@ export async function obtenerPortafolio(): Promise<Portafolio> {
     participantes: resumenParticipantes,
     total,
     gananciaTotal: resumenActivos.reduce((s, a) => s + a.ganancia, 0),
-    valorCuota,
+    porActivo,
+    desde,
   };
 }
 
