@@ -35,11 +35,19 @@ export function Login() {
     setError(null);
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: typeof window !== "undefined" ? window.location.origin : undefined },
+      // solo entran correos que ya existen: la app no crea cuentas nuevas
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+      },
     });
     setEnviando(false);
     if (error) {
-      setError(`No se pudo enviar el link: ${error.message}`);
+      setError(
+        /signup|not allowed|not found/i.test(error.message)
+          ? "Este correo no esta habilitado para entrar a la app."
+          : `No se pudo enviar el link: ${error.message}`
+      );
       return;
     }
     setLinkEnviado(true);
