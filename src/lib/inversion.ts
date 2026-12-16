@@ -113,8 +113,9 @@ function mensaje(error: { message: string } | null): string | null {
 }
 
 // Retiro: la plata sale del portafolio (se venden cuotas de quienes retiran,
-// segun lo que tiene cada uno). NO entra a la caja; opcionalmente va directo a
-// un fondo. Para mover plata a otra inversion se usa Traspasar.
+// segun lo que tiene cada uno) y va a la cuenta corriente (traspaso: sube el
+// saldo del banco, no es ingreso), a un fondo, o queda fuera. Para mover plata
+// a otra inversion se usa Traspasar.
 export async function registrarRetiroInversion({
   activoId,
   monto,
@@ -122,6 +123,7 @@ export async function registrarRetiroInversion({
   comentario,
   participantesIds,
   fondoDestinoId,
+  aCuenta,
 }: {
   activoId: number;
   monto: number;
@@ -129,6 +131,7 @@ export async function registrarRetiroInversion({
   comentario: string | null;
   participantesIds: number[];
   fondoDestinoId: number | null;
+  aCuenta: boolean;
 }): Promise<{ error: string | null }> {
   const { error } = await supabase.rpc("retirar_inversion", {
     p_activo: activoId,
@@ -137,6 +140,7 @@ export async function registrarRetiroInversion({
     p_comentario: comentario,
     p_participantes: participantesIds,
     p_fondo_destino: fondoDestinoId,
+    p_a_cuenta: aCuenta,
   });
   return { error: mensaje(error) };
 }

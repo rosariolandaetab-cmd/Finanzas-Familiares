@@ -61,8 +61,9 @@ export function InversionTab() {
   // monto que se le asigna a cada persona al cargar plata que ya estaba invertida
   const [asignaciones, setAsignaciones] = useState<Record<number, string>>({});
   const [fondos, setFondos] = useState<{ id: number; nombre: string }[]>([]);
-  // a donde va un retiro: null = sale de la inversion (sin pasar a la caja), o un fondo
-  const [fondoDestinoId, setFondoDestinoId] = useState<number | null>(null);
+  // a donde va un retiro: la cuenta corriente (traspaso), fuera (no llega a
+  // ninguna cuenta registrada) o un fondo (su id)
+  const [destinoRetiro, setDestinoRetiro] = useState<"CUENTA" | "FUERA" | number>("CUENTA");
   const [monto, setMonto] = useState("");
   const [fecha, setFecha] = useState(hoyISO());
   const [comentario, setComentario] = useState("");
@@ -174,7 +175,7 @@ export function InversionTab() {
     setAccion(a);
     setActivoId(activo?.id ?? (activosVigentes.length === 1 ? activosVigentes[0].id : null));
     setDestinoId(null);
-    setFondoDestinoId(null);
+    setDestinoRetiro("CUENTA");
     setAsignaciones({});
     // por defecto retiran Rocha y Lalo (Bajo Lalo solo si se elige)
     setRetiranIds(
@@ -219,10 +220,15 @@ export function InversionTab() {
         fecha,
         comentario: nota,
         participantesIds: retiranIds,
-        fondoDestinoId,
+        fondoDestinoId: typeof destinoRetiro === "number" ? destinoRetiro : null,
+        aCuenta: destinoRetiro === "CUENTA",
       }));
-      const fondo = fondos.find((f) => f.id === fondoDestinoId);
-      exito = fondo ? `Retiro pasado a ${fondo.nombre} ✓` : "Retiro registrado ✓";
+      const fondo = fondos.find((f) => f.id === destinoRetiro);
+      exito = fondo
+        ? `Retiro pasado a ${fondo.nombre} ✓`
+        : destinoRetiro === "CUENTA"
+        ? "Retiro a la cuenta corriente registrado ✓"
+        : "Retiro registrado ✓";
     }
 
     setGuardando(false);
@@ -496,23 +502,29 @@ export function InversionTab() {
                   <p className="mt-1 text-[11px] text-taupe/70">Si son varios, se reparte segun lo que tiene cada uno.</p>
                   <p className="mb-1 mt-3 text-xs text-taupe">¿A donde va?</p>
                   <div className="flex flex-wrap gap-2">
-                    {[{ id: null as number | null, nombre: "Sale de la inversion" }, ...fondos].map((f) => (
+                    {[
+                      { valor: "CUENTA" as const, nombre: "A la cuenta corriente" },
+                      ...fondos.map((f) => ({ valor: f.id, nombre: `Fondo ${f.nombre}` })),
+                      { valor: "FUERA" as const, nombre: "A otro lado" },
+                    ].map((d) => (
                       <button
-                        key={f.id ?? "fuera"}
+                        key={String(d.valor)}
                         type="button"
-                        onClick={() => setFondoDestinoId(f.id)}
+                        onClick={() => setDestinoRetiro(d.valor)}
                         className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-                          fondoDestinoId === f.id ? "bg-clay text-white" : "bg-cream text-ink/70"
+                          destinoRetiro === d.valor ? "bg-clay text-white" : "bg-cream text-ink/70"
                         }`}
                       >
-                        {f.id ? `Fondo ${f.nombre}` : f.nombre}
+                        {d.nombre}
                       </button>
                     ))}
                   </div>
                   <p className="mt-1 text-[11px] text-taupe/70">
-                    {fondoDestinoId
-                      ? "Queda como aporte a ese fondo, sin pasar por la caja del mes."
-                      : "No entra a la caja del mes: si usas esa plata, anotala como ingreso en Registrar."}{" "}
+                    {destinoRetiro === "CUENTA"
+                      ? "Sube el saldo de la cuenta corriente. Es un traspaso: no cuenta como ingreso del mes."
+                      : destinoRetiro === "FUERA"
+                      ? "Sale de la inversion pero no llega a ninguna cuenta de la app (por ejemplo, se pago algo directo)."
+                      : "Queda como aporte a ese fondo, sin pasar por la cuenta corriente."}{" "}
                     Para moverla a otra inversion usa Traspasar.
                   </p>
                 </div>
