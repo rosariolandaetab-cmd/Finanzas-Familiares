@@ -17,6 +17,7 @@
 -- se salta. Se puede correr dos veces sin problema.
 -- ============================================================
 
+drop table if exists carga_excel;
 create temp table carga_excel (fecha date, codigo text, monto bigint, recurrencia text, comentario text, viaje boolean);
 
 insert into carga_excel (fecha, codigo, monto, recurrencia, comentario, viaje) values
@@ -182,10 +183,38 @@ begin
   select id into v_cuenta from cuentas where tipo = 'CORRIENTE' and activa order by id limit 1;
   if v_cuenta is null then raise exception 'No encontre la cuenta corriente.'; end if;
 
-  select f.id, f.categoria_id into v_fondo, v_cat_aporte from fondos f where f.nombre = 'Vacaciones' and f.activo;
+  -- fondo de vacaciones: el que exista con ese nombre; si no hay, se crea
+  select f.id, f.categoria_id into v_fondo, v_cat_aporte
+    from fondos f where f.activo and f.nombre ilike '%vacacion%' order by f.id limit 1;
+  if v_fondo is null then
+    insert into fondos (nombre, activo, saldo_inicial) values ('Vacaciones', true, 0) returning id into v_fondo;
+    raise notice 'No habia un fondo de vacaciones activo: se creo "Vacaciones".';
+  end if;
+
+  -- su categoria de Transferencia (la que se usa para aportar desde Registrar)
+  if v_cat_aporte is null then
+    select c.id into v_cat_aporte from categorias c
+     where c.grupo = 'Fondos' and c.nombre = (select nombre from fondos where id = v_fondo)
+     order by c.id limit 1;
+    if v_cat_aporte is null then
+      insert into categorias (codigo, tipo, grupo, nombre, orden, activa, presupuestable)
+      select 'FO-' || lpad((coalesce(max(substring(codigo from 4)::int), 0) + 1)::text, 2, '0'),
+             'TRANSFERENCIA', 'Fondos', (select nombre from fondos where id = v_fondo),
+             coalesce(max(orden), 0) + 1, true, false
+        from categorias where codigo like 'FO-%'
+      returning id into v_cat_aporte;
+    end if;
+    update categorias set activa = true, tipo = 'TRANSFERENCIA' where id = v_cat_aporte;
+    update fondos set categoria_id = v_cat_aporte where id = v_fondo;
+    raise notice 'Se conecto el fondo de vacaciones con su categoria.';
+  end if;
+
+  -- categoria "Retiro de fondo"
   select id into v_cat_retiro from categorias where codigo = 'TR-06';
-  if v_fondo is null or v_cat_aporte is null or v_cat_retiro is null then
-    raise exception 'No encontre el fondo Vacaciones (o su categoria) ni la categoria Retiro de fondo.';
+  if v_cat_retiro is null then
+    insert into categorias (codigo, tipo, grupo, nombre, orden, activa, presupuestable)
+    values ('TR-06', 'TRANSFERENCIA', 'Transferencia', 'Retiro de fondo', 43, true, false)
+    returning id into v_cat_retiro;
   end if;
 
   -- categoria nueva de gasto
