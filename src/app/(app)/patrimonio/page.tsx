@@ -170,7 +170,7 @@ export default function PatrimonioPage() {
   const cuentan = todas.filter((l) => conOpcionales || !l.opcional);
   const visibles = filtro === null ? cuentan : cuentan.filter((l) => l.dueno === filtro);
   const tienen = visibles.filter((l) => l.pesos > 0).reduce((a, l) => a + l.pesos, 0);
-  const deben = -visibles.filter((l) => l.pesos < 0).reduce((a, l) => a + l.pesos, 0);
+  const deben = Math.abs(visibles.filter((l) => l.pesos < 0).reduce((a, l) => a + l.pesos, 0));
   const neto = tienen - deben;
 
   const duenos: { id: Dueno; nombre: string }[] = [
